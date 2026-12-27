@@ -3,8 +3,9 @@ import Testing
 import WebKit
 @testable import Fixer1132
 
+/// Serialized because some tests use the app's one website data store.
 @MainActor
-@Suite("Zoom session")
+@Suite("Zoom session", .serialized)
 struct ZoomSessionTests {
     private struct Refused: LocalizedError {
         var errorDescription: String? { "Storage is busy." }
@@ -79,6 +80,38 @@ struct ZoomSessionTests {
         #expect(await store.httpCookieStore.allCookies().contains { $0.name == "device" })
         try await ZoomSession.wipeWebsiteData(in: store)
         #expect(await store.httpCookieStore.allCookies().isEmpty)
+    }
+
+    @Test func resetRightAfterClosingWipesWhatThePageStored() async throws {
+        let session = ZoomSession()
+        await session.launch(Self.blank, name: "", desktopLayout: false, reset: false)
+        let page = try #require(session.page)
+        page.loadHTMLString("<body></body>", baseURL: URL(string: "https://zoom.us/"))
+        for _ in 0..<150 where page.isLoading || page.url?.host != "zoom.us" {
+            try await Task.sleep(nanoseconds: 200_000_000)
+        }
+        let stored = try await page.callAsyncJavaScript(
+            """
+            localStorage.setItem("device", "1");
+            document.cookie = "device=1; max-age=3600";
+            await new Promise((resolve, reject) => {
+              const request = indexedDB.open("device");
+              request.onupgradeneeded = () => request.result.createObjectStore("store");
+              request.onsuccess = resolve;
+              request.onerror = reject;
+            });
+            return localStorage.getItem("device");
+            """,
+            contentWorld: .page
+        )
+        #expect(stored as? String == "1")
+
+        session.close()
+        await session.launch(Self.blank, name: "", desktopLayout: false, reset: true)
+        #expect(session.status == .idle)
+        #expect(session.page != nil)
+        let types = WKWebsiteDataStore.allWebsiteDataTypes()
+        #expect(await WKWebsiteDataStore.default().dataRecords(ofTypes: types).isEmpty)
     }
 
     /// WebKit's delegate methods are optional, so one with a wrong signature is silently never

@@ -27,6 +27,8 @@ final class ZoomSession: NSObject, ObservableObject {
     /// Set when Zoom tried to open its own app.
     @Published var blockedAppLaunch = false
 
+    private static let blankPage = URL(string: "about:blank")!
+
     private let wipe: DataWiper
     /// What `reload` opens: the launch address, or the last meeting opened since.
     private(set) var startURL = ZoomLink.home
@@ -70,8 +72,12 @@ final class ZoomSession: NSObject, ObservableObject {
     }
 
     func close() {
+        // SwiftUI keeps the views until its animation ends. Leaving Zoom's pages now ends the
+        // meeting at once and stops them storing data that a reset is about to wipe.
+        for view in popups + [page].compactMap({ $0 }) {
+            view.load(URLRequest(url: Self.blankPage))
+        }
         popups = []
-        page?.stopLoading()
         page = nil
     }
 
@@ -92,18 +98,25 @@ final class ZoomSession: NSObject, ObservableObject {
     }
 
     /// Removes every cookie, cache and database Zoom's pages stored, and checks that nothing is left.
-    static func wipeWebsiteData(in store: WKWebsiteDataStore) async throws {
+    /// WebKit can still be saving a page's data just after it closes, so this tries for a few seconds.
+    static func wipeWebsiteData(in store: WKWebsiteDataStore, attempts: Int = 10) async throws {
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
-        await store.removeData(ofTypes: types, modifiedSince: .distantPast)
-        let remaining = await store.dataRecords(ofTypes: types).map(\.displayName)
-        guard remaining.isEmpty else {
-            throw WipeError(remaining: remaining)
+        var remaining: [WKWebsiteDataRecord] = []
+        for attempt in 1...attempts {
+            if attempt > 1 { try await Task.sleep(nanoseconds: 1_000_000_000) }
+            await store.removeData(ofTypes: types, modifiedSince: .distantPast)
+            remaining = await store.dataRecords(ofTypes: types)
+            if remaining.isEmpty { return }
         }
+        throw WipeError(remaining: remaining.map { record in
+            let kinds = record.dataTypes.map { $0.replacingOccurrences(of: "WKWebsiteDataType", with: "") }
+            return "\(record.displayName) (\(kinds.sorted().joined(separator: ", ")))"
+        })
     }
 
     struct WipeError: LocalizedError {
         let remaining: [String]
-        var errorDescription: String? { "Data is still stored for \(remaining.sorted().joined(separator: ", "))." }
+        var errorDescription: String? { "Data is still stored for \(remaining.sorted().joined(separator: "; "))." }
     }
 
     // MARK: - Web view

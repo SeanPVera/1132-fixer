@@ -26,6 +26,7 @@ final class HomeScreenTests: XCTestCase {
         app.terminate()
         app.launch()
         XCTAssertTrue(reset.waitForExistence(timeout: 10))
+        turnOnDesktopLayout(in: app)
         reset.tap()
         let alert = app.alerts["Wipe Zoom's data in this app?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
@@ -58,13 +59,13 @@ final class LiveZoomTests: XCTestCase {
         app.buttons["Launch Zoom"].tap()
 
         // Zoom's public test page: its own Join button creates a meeting and follows a /j/ link.
-        let join = app.webViews.links.matching(NSPredicate(format: "label ==[c] 'join'"))
-        XCTAssertTrue(join.firstMatch.waitForExistence(timeout: 30))
+        let join = app.webViews.buttons["Join"]
+        XCTAssertTrue(join.waitForExistence(timeout: 45))
         attachScreenshot(of: app, named: "live-test-page")
-        join.element(boundBy: join.count - 1).tap()
+        join.tap()
 
         let filled = app.webViews.textFields.matching(NSPredicate(format: "value == 'Test Guest'")).firstMatch
-        let reached = filled.waitForExistence(timeout: 45)
+        let reached = filled.waitForExistence(timeout: 90)
         attachScreenshot(of: app, named: "live-join-form")
         XCTAssertTrue(reached, "The join form did not appear with the saved name")
 
@@ -77,9 +78,7 @@ final class LiveZoomTests: XCTestCase {
     func testDesktopLayoutLoadsAndResetStartsClean() {
         let app = XCUIApplication()
         app.launch()
-        let desktop = app.switches.firstMatch
-        XCTAssertTrue(desktop.waitForExistence(timeout: 10))
-        desktop.switches.firstMatch.tap()
+        turnOnDesktopLayout(in: app)
         app.buttons["Launch Zoom"].tap()
         XCTAssertTrue(app.webViews.buttons.firstMatch.waitForExistence(timeout: 45))
         attachScreenshot(of: app, named: "live-desktop-layout")
@@ -88,13 +87,24 @@ final class LiveZoomTests: XCTestCase {
         // Zoom has now stored cookies and caches; the reset must clear them and still launch.
         app.buttons["Reset & Launch…"].tap()
         app.alerts.buttons["Reset & Launch"].tap()
-        let opened = app.webViews.buttons.firstMatch.waitForExistence(timeout: 45)
+        let opened = app.webViews.buttons.firstMatch.waitForExistence(timeout: 60)
         attachScreenshot(of: app, named: "live-after-reset")
         XCTAssertTrue(opened)
     }
 }
 
 extension XCTestCase {
+    @MainActor
+    func turnOnDesktopLayout(in app: XCUIApplication) {
+        // SwiftUI nests the control inside a wider element that also covers the label.
+        let control = app.switches.switches.firstMatch
+        XCTAssertTrue(control.waitForExistence(timeout: 10))
+        if control.value as? String == "1" { return }
+        control.tap()
+        let isOn = expectation(for: NSPredicate(format: "value == '1'"), evaluatedWith: control)
+        wait(for: [isOn], timeout: 10)
+    }
+
     @MainActor
     func attachScreenshot(of app: XCUIApplication, named name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
