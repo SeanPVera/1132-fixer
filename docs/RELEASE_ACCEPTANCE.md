@@ -67,7 +67,7 @@ Reset & Launch and Launch Zoom. Do not infer sandbox provenance from another pro
 | Manifest ID | Required observation |
 |---|---|
 | `zoom-startup-sso` | Actual signed Zoom starts under the required sandbox; login and SSO complete; Reset & Launch and Launch Zoom results describe observed behavior. |
-| `camera-microphone-keychain` | Actual camera capture, microphone capture/playback and disposable keychain access work; record TCC/helper attribution and both launcher/Zoom prompts. |
+| `camera-microphone-keychain` | Actual camera capture, microphone capture/playback, screen sharing (with and without computer sound) and disposable keychain access work; record TCC/helper attribution and both launcher/Zoom prompts. |
 | `launch-provenance` | Track the launched child/UID/executable through actual Zoom startup; process replacement, PID uncertainty, foreign-user Zoom and failed final pinned signature cannot establish success. |
 | `macos-13` | Real startup, Reset & Launch and Launch Zoom, media/keychain and failure boundaries on macOS 13, with native Intel and native Apple silicon records. |
 | `macos-14` | The same supported behavior on macOS 14, with native Intel and native Apple silicon records. |

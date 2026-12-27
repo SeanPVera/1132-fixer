@@ -41,6 +41,14 @@ Anything not named in the profile is still allowed. Treat it as identity and
 privacy containment for the Zoom session, not as a general confinement boundary
 for untrusted code.
 
+### Screen Recording permission is granted to 1132 Fixer
+
+Zoom runs as a child of this app, so macOS checks Screen Recording permission
+against 1132 Fixer. The app asks for it so Zoom can share your screen; 1132 Fixer
+does not capture the screen itself. While it is granted, the sandboxed Zoom can
+record the screen. It is optional: leave it off, or turn it off in System
+Settings, and Zoom still launches without screen sharing.
+
 ### No elevated privileges
 
 The app never requests administrator access. Clearing Zoom's local state runs as

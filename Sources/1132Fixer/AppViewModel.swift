@@ -1,6 +1,7 @@
 import AVFoundation
 import AppKit
 import Combine
+import CoreGraphics
 import Foundation
 
 /// Runs the app's two actions:
@@ -25,9 +26,15 @@ final class AppViewModel: ObservableObject {
     typealias ScriptRunner = (_ script: String, _ timeout: TimeInterval) async throws -> String
     typealias ZoomVerifier = (_ appPath: String) async throws -> ZoomBundleVerifier.VerifiedBundle
     typealias MediaAccessChecker = () async throws -> String
+    typealias ScreenSharingAccessChecker = () async -> Bool
 
     static let mediaAccessPromptTimeout: TimeInterval = 60
     static let maxLogLines = 500
+    static let screenSharingOffMessage = """
+        Screen sharing is off. To share your screen in Zoom, open System Settings > Privacy & Security > \
+        Screen & System Audio Recording (Screen Recording on older macOS) and enable 1132 Fixer, not just Zoom. \
+        Then quit 1132 Fixer, reopen it, and launch Zoom again.
+        """
 
     @Published private(set) var status: Status = .idle
     @Published private(set) var log: [String] = []
@@ -41,6 +48,7 @@ final class AppViewModel: ObservableObject {
     private let runScript: ScriptRunner
     private let verifyZoom: ZoomVerifier
     private let checkMediaAccess: MediaAccessChecker?
+    private let checkScreenSharingAccess: ScreenSharingAccessChecker
     private let homeDirectoryProvider: () -> String
     private let appPathProvider: () -> String
     private var task: Task<Void, Never>?
@@ -49,12 +57,14 @@ final class AppViewModel: ObservableObject {
         runScript: ScriptRunner? = nil,
         verifyZoom: ZoomVerifier? = nil,
         checkMediaAccess: MediaAccessChecker? = nil,
+        checkScreenSharingAccess: ScreenSharingAccessChecker? = nil,
         homeDirectoryProvider: @escaping () -> String = { NSHomeDirectory() },
         appPathProvider: @escaping () -> String = { ZoomLocation.appPath }
     ) {
         self.runScript = runScript ?? Self.runBash
         self.verifyZoom = verifyZoom ?? { try await ZoomBundleVerifier.verify(appPath: $0) }
         self.checkMediaAccess = checkMediaAccess
+        self.checkScreenSharingAccess = checkScreenSharingAccess ?? Self.requestScreenSharingAccess
         self.homeDirectoryProvider = homeDirectoryProvider
         self.appPathProvider = appPathProvider
     }
@@ -122,6 +132,12 @@ final class AppViewModel: ObservableObject {
                 // Zoom still launches; it can ask for access itself.
                 appendLog("Warning: \(error.localizedDescription)")
             }
+
+            step("Checking screen sharing access")
+            // Optional: Zoom launches either way, it just cannot share the screen.
+            let canShareScreen = await checkScreenSharingAccess()
+            try Task.checkCancellation()
+            appendLog(canShareScreen ? "Screen sharing access granted" : Self.screenSharingOffMessage)
 
             step("Launching Zoom in the sandbox")
             // Re-verify right before launch; the launch script checks the signature again too.
@@ -286,5 +302,19 @@ final class AppViewModel: ObservableObject {
         }
         app.windows.first { $0.canBecomeKey }?.makeKeyAndOrderFront(nil)
         try? await Task.sleep(nanoseconds: 300_000_000)
+    }
+
+    // MARK: - Screen sharing
+
+    /// Zoom's screen capture helper runs as a child of the sandboxed Zoom, so macOS
+    /// checks Screen Recording permission against 1132 Fixer, not Zoom. Zoom (as of
+    /// 7.3.0) never calls the request API, it only points at System Settings, so this
+    /// app has to ask.
+    ///
+    /// macOS shows its prompt at most once, does not wait for the answer, and may keep
+    /// reporting `false` to this process until it is reopened, so there is nothing to
+    /// poll. Being `nonisolated`, this runs off the main actor.
+    nonisolated private static func requestScreenSharingAccess() async -> Bool {
+        CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess()
     }
 }

@@ -116,7 +116,8 @@ The remaining parts below need owner hardware, a VM or credentials.
    Zoom executable; process replacement, relaunch, or unknown provenance must
    fail closed. Verify final signature failure/missing codesign blocks launch.
 4. Exercise real signed Zoom startup, login/SSO, helper behavior, camera,
-   microphone, keychain, and TCC attribution on supported OS/hardware combinations.
+   microphone, screen sharing (with and without computer sound), keychain, and TCC
+   attribution on supported OS/hardware combinations.
    The sandbox is a selected denylist with the real home and accessible keychain.
 5. After inspecting the script and preserving existing artifacts, make an ad-hoc
    native artifact in the isolated workspace and run
