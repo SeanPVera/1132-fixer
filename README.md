@@ -27,6 +27,7 @@ Zoom is found in `/Applications` or `~/Applications`.
 - The sandbox may not hide your network hardware (MAC) address from Zoom. On macOS 15 or later, set **Private Wi-Fi Address** to **Rotating** in System Settings > Wi-Fi > Details.
 - The sandbox blocks specific things rather than everything; see [SECURITY.md](SECURITY.md). It does not guarantee that error 1132 is resolved.
 - macOS will ask once for camera and microphone access for 1132 Fixer, because Zoom runs inside it.
+- **Screen sharing** needs one more permission. In System Settings > Privacy & Security > **Screen & System Audio Recording** (**Screen Recording** on older macOS), enable **1132 Fixer**, not just Zoom. Then quit 1132 Fixer, reopen it, and launch Zoom again. Zoom still works without this; you just can't share your screen.
 
 ## License and Risk
 

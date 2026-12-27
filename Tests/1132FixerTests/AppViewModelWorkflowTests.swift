@@ -31,6 +31,7 @@ struct AppViewModelWorkflowTests {
     private func makeModel(
         recorder: ScriptRecorder,
         verifyFails: Bool = false,
+        canShareScreen: Bool = true,
         home: String = FileManager.default.temporaryDirectory.path
     ) -> AppViewModel {
         AppViewModel(
@@ -42,6 +43,7 @@ struct AppViewModelWorkflowTests {
                 return .init(appPath: appPath, binaryPath: "/bin/ls")
             },
             checkMediaAccess: { "Camera access granted; Microphone access granted" },
+            checkScreenSharingAccess: { canShareScreen },
             homeDirectoryProvider: { home },
             appPathProvider: { "/Applications/zoom.us.app" }
         )
@@ -75,6 +77,30 @@ struct AppViewModelWorkflowTests {
         #expect(scripts.contains(where: isSandboxCheck))
         #expect(scripts.contains(where: isLaunch))
         #expect(!scripts.contains(where: isReset))
+    }
+
+    @Test func missingScreenSharingAccessExplainsTheFixAndStillLaunches() async throws {
+        let recorder = ScriptRecorder()
+        let model = makeModel(recorder: recorder, canShareScreen: false)
+        model.launchZoom()
+        await model.waitUntilFinished()
+
+        guard case .succeeded = model.status else {
+            Issue.record("expected success, got \(model.status)")
+            return
+        }
+        #expect((await recorder.scripts).contains(where: isLaunch))
+        #expect(model.log.contains(AppViewModel.screenSharingOffMessage))
+    }
+
+    @Test func grantedScreenSharingAccessShowsNoInstructions() async throws {
+        let recorder = ScriptRecorder()
+        let model = makeModel(recorder: recorder)
+        model.launchZoom()
+        await model.waitUntilFinished()
+
+        #expect(model.log.contains("Screen sharing access granted"))
+        #expect(!model.log.contains(AppViewModel.screenSharingOffMessage))
     }
 
     @Test func failedResetNeverLaunches() async throws {
