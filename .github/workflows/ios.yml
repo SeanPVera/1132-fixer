@@ -27,22 +27,20 @@ concurrency:
 jobs:
   test:
     name: ${{ matrix.name }}
-    runs-on: ${{ matrix.runner }}
+    # Intel: GitHub repeatedly had no Apple silicon runner for these jobs. This image also
+    # has Xcode 16.4, the oldest release line the project supports.
+    runs-on: macos-15-intel
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Xcode 16.4, the oldest supported. Intel runners also stay available when
-          # GitHub runs out of Apple silicon ones.
           - name: Build & Test (iOS)
-            runner: macos-15-intel
             tests: -skip-testing:1132FixerUITests/LiveZoomTests
             live: "0"
           # Opens Zoom's real web client, so it can fail because Zoom or the network changed.
           # Keep it out of the required checks.
           - name: Live Zoom page (iOS)
-            runner: macos-26
             tests: -only-testing:1132FixerUITests/LiveZoomTests
             live: "1"
     steps:
