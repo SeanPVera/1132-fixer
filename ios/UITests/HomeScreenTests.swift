@@ -65,7 +65,13 @@ final class LiveZoomTests: XCTestCase {
         join.tap()
 
         let filled = app.webViews.textFields.matching(NSPredicate(format: "value == 'Test Guest'")).firstMatch
-        let reached = filled.waitForExistence(timeout: 90)
+        // The current web client first asks about the camera, over the form.
+        let skipDevices = app.webViews.descendants(matching: .any)["Continue without microphone and camera"].firstMatch
+        if skipDevices.waitForExistence(timeout: 60) {
+            attachScreenshot(of: app, named: "live-device-question")
+            skipDevices.tap()
+        }
+        let reached = filled.waitForExistence(timeout: 30)
         attachScreenshot(of: app, named: "live-join-form")
         XCTAssertTrue(reached, "The join form did not appear with the saved name")
 
@@ -102,7 +108,8 @@ extension XCTestCase {
         let control = app.switches.switches.firstMatch
         XCTAssertTrue(control.waitForExistence(timeout: 10))
         if control.value as? String == "1" { return }
-        control.tap()
+        // Longer than XCTest's 50 ms tap, which a slow simulator dropped right after a first launch.
+        control.press(forDuration: 0.2)
         let isOn = expectation(for: NSPredicate(format: "value == '1'"), evaluatedWith: control)
         wait(for: [isOn], timeout: 10)
     }

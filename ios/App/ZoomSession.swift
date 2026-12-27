@@ -1,4 +1,4 @@
-import Foundation
+import UIKit
 import WebKit
 
 /// Runs the app's two actions on iOS, where one app cannot sandbox, close or wipe another:
@@ -127,12 +127,21 @@ final class ZoomSession: NSObject, ObservableObject {
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.defaultWebpagePreferences.preferredContentMode = desktopLayout ? .desktop : .recommended
+        configuration.applicationNameForUserAgent = safariName(desktopLayout: desktopLayout)
         if let script = fillNameScript(name) {
             configuration.userContentController.addUserScript(
                 WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
             )
         }
         return configuration
+    }
+
+    /// The browser name Safari sends. WebKit leaves it out inside apps, and Zoom then serves an old
+    /// web client with a cropped layout. iPads use the desktop name, as Safari does there.
+    private static func safariName(desktopLayout: Bool) -> String {
+        let version = "Version/\(UIDevice.current.systemVersion)"
+        let isDesktop = desktopLayout || UIDevice.current.userInterfaceIdiom == .pad
+        return isDesktop ? "\(version) Safari/605.1.15" : "\(version) Mobile/15E148 Safari/604.1"
     }
 
     /// Types the saved name into the web client's join form once. An already filled field is left alone.
@@ -148,7 +157,8 @@ final class ZoomSession: NSObject, ObservableObject {
           if (!/(^|\\.)zoom\\.us$/.test(location.hostname)) { return; }
           var deadline = Date.now() + 60000;
           var timer = setInterval(function () {
-            var input = document.getElementById("input-for-name");
+            // The current web client's field, or the old one's.
+            var input = document.getElementById("input-for-name") || document.getElementById("inputname");
             if (!input && Date.now() < deadline) { return; }
             clearInterval(timer);
             if (!input || input.value) { return; }
