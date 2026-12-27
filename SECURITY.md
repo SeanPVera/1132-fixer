@@ -49,6 +49,17 @@ does not capture the screen itself. While it is granted, the sandboxed Zoom can
 record the screen. It is optional: leave it off, or turn it off in System
 Settings, and Zoom still launches without screen sharing.
 
+### On iOS, Zoom runs as a web page
+
+The iOS app opens Zoom's web client in a web view, inside this app's own iOS
+sandbox. Web pages have no access to the vendor identifier, keychain or device
+checks that an installed app can use. Links that would open the Zoom app or the App
+Store are refused, and camera and microphone access is granted to `zoom.us` pages only.
+
+Zoom still sees the internet address, what a browser normally reveals, and any
+account you sign in to. Sign-in pages from other companies can open in the same
+container. The reset removes all website data and refuses to launch if any remains.
+
 ### No elevated privileges
 
 The app never requests administrator access. Clearing Zoom's local state runs as

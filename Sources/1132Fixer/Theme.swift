@@ -102,6 +102,15 @@ enum Theme {
         static let xLarge: CGFloat = control
     }
 
+    enum Control {
+        #if os(iOS)
+        /// Apple's minimum touch target.
+        static let minHeight: CGFloat = 44
+        #else
+        static let minHeight: CGFloat = Spacing.s32
+        #endif
+    }
+
     enum Focus {
         static let ringWidth: CGFloat = 2
         static let ringGap: CGFloat = 2
@@ -265,7 +274,7 @@ private struct ThemedButtonBody: View {
             .foregroundStyle(foregroundColor)
             .padding(.vertical, Theme.Spacing.s8)
             .padding(.horizontal, Theme.Spacing.s16)
-            .frame(minHeight: Theme.Spacing.s32)
+            .frame(minHeight: Theme.Control.minHeight)
             .background(fillColor)
             .clipShape(shape)
             .overlay {
