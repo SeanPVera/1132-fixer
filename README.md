@@ -29,6 +29,17 @@ Zoom is found in `/Applications` or `~/Applications`.
 - macOS will ask once for camera and microphone access for 1132 Fixer, because Zoom runs inside it.
 - **Screen sharing** needs one more permission. In System Settings > Privacy & Security > **Screen & System Audio Recording** (**Screen Recording** on older macOS), enable **1132 Fixer**, not just Zoom. Then quit 1132 Fixer, reopen it, and launch Zoom again. Zoom still works without this; you just can't share your screen.
 
+## iPhone and iPad
+
+The iOS app has the same two buttons but works differently, because iOS does not let one app sandbox, close or reset another. Zoom's own web client runs inside 1132 Fixer instead.
+
+- **Launch Zoom**: opens a meeting link or ID (or Zoom's home page) inside the app.
+- **Reset & Launch…**: after you confirm, wipes the sign-in, cookies and caches Zoom stored inside the app, then launches it.
+
+It never opens the Zoom app and does not reset it. Zoom's web client cannot share your phone's screen or change your background, and Zoom still sees your internet address and any account you sign in to. It does not guarantee that error 1132 is resolved.
+
+It needs iOS 16.4 or later. There is no App Store version; see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#ios-app) to install it with Xcode.
+
 ## License and Risk
 
 This project is licensed under the terms in `LICENSE`.

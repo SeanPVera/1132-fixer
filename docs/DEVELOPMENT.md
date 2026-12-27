@@ -53,6 +53,26 @@ script patches the Info.plist. Log retention is 2,000 entries and 512 KiB, with
 32 KiB per entry. Report attachments retain essential metadata and newest activity
 within a complete 1,048,576-byte UTF-8 budget.
 
+## iOS app
+
+`ios/1132Fixer.xcodeproj` is a separate Xcode project (Xcode 16 or newer, iOS 16.4 or
+newer). It shares `Theme.swift`, `AppConfiguration.swift` and the icon with the macOS
+app, and a build phase copies `VERSION` into its Info.plist.
+
+To put it on your own iPhone, open the project, select the `1132Fixer` target, choose
+your team under Signing & Capabilities (change the bundle identifier if Xcode says it is
+taken), then run it on the connected phone. A free Apple ID works, but the app stops
+opening after 7 days until you run it again.
+
+`.github/workflows/ios.yml` builds and tests on an iPhone simulator and uploads
+screenshots. Its `Live Zoom page (iOS)` job opens Zoom's real web client up to the join
+form, so it can fail because Zoom changed its page. The workflow only runs when iOS
+files change, so do not make either job a required check.
+
+Zoom refuses automated browsers at the final Join button, and the simulator has no
+camera. Check these on a real phone before relying on them: joining a meeting, camera
+and microphone, audio while the phone is locked, and single sign-on.
+
 ## Release gates
 
 The remaining owner/native steps and the fail-closed evidence format are in

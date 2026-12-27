@@ -1,0 +1,87 @@
+name: iOS
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ios/**
+      - Sources/1132Fixer/Theme.swift
+      - Sources/1132Fixer/AppConfiguration.swift
+      - Sources/1132Fixer/Resources/AppIcon.png
+      - .github/workflows/ios.yml
+  pull_request:
+    paths:
+      - ios/**
+      - Sources/1132Fixer/Theme.swift
+      - Sources/1132Fixer/AppConfiguration.swift
+      - Sources/1132Fixer/Resources/AppIcon.png
+      - .github/workflows/ios.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    # Intel: GitHub repeatedly had no Apple silicon runner for these jobs. This image also
+    # has Xcode 16.4, the oldest release line the project supports.
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Build & Test (iOS)
+            tests: -skip-testing:1132FixerUITests/LiveZoomTests
+            live: "0"
+          # Opens Zoom's real web client, so it can fail because Zoom or the network changed.
+          # Keep it out of the required checks.
+          - name: Live Zoom page (iOS)
+            tests: -only-testing:1132FixerUITests/LiveZoomTests
+            live: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Test on an iPhone simulator
+        env:
+          TESTS: ${{ matrix.tests }}
+          TEST_RUNNER_LIVE_ZOOM: ${{ matrix.live }}
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          # The newest iPhone this Xcode supports. The images also carry newer iOS versions;
+          # UI tests never started on iOS 26.2 under Xcode 16.4.
+          sdk="$(xcrun --sdk iphonesimulator --show-sdk-version)"
+          simulator="$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          parse = lambda text, separator: [int(n) for n in text.split(separator)[:2]]
+          phones = [
+              (parse(runtime.split(".iOS-")[1], "-"), device["udid"])
+              for runtime, devices in json.load(sys.stdin)["devices"].items() if ".iOS-" in runtime
+              for device in devices if device["name"].startswith("iPhone")
+          ]
+          version, udid = max(p for p in phones if p[0] <= parse(sys.argv[1], "."))
+          print(udid)' "$sdk")"
+          echo "iOS SDK $sdk, simulator $simulator"
+          xcrun simctl bootstatus "$simulator" -b
+          xcodebuild test -project ios/1132Fixer.xcodeproj -scheme 1132Fixer \
+            -destination "platform=iOS Simulator,id=$simulator" \
+            -derivedDataPath "$RUNNER_TEMP/derived" -resultBundlePath "$RUNNER_TEMP/result.xcresult" \
+            CODE_SIGNING_ALLOWED=NO "$TESTS"
+
+      - name: Export screenshots
+        if: ${{ !cancelled() }}
+        run: xcrun xcresulttool export attachments --path "$RUNNER_TEMP/result.xcresult" --output-path "$RUNNER_TEMP/screenshots"
+
+      - name: Upload screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: screenshots-${{ matrix.live == '1' && 'live' || 'app' }}
+          path: ${{ runner.temp }}/screenshots
+          retention-days: 7

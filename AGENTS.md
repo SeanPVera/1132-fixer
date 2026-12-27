@@ -2,14 +2,15 @@
 
 ## Project
 - Name: `1132 Fixer`
-- Type: macOS SwiftUI executable (Swift Package Manager)
-- Minimum platform: `macOS 13`
+- Type: macOS SwiftUI executable (Swift Package Manager), plus an iOS app (Xcode project in `ios/`)
+- Minimum platforms: `macOS 13`, `iOS 16.4`
 
 ## Repository Layout
 - `Package.swift`: package definition and executable target config
 - `Sources/1132Fixer/1132FixerApp.swift`: app entry point
 - `Sources/1132Fixer/ContentView.swift`: UI + command execution logic
 - `Sources/1132Fixer/Resources/AppIcon.png`: app icon resource
+- `ios/`: iOS app; shares `Theme.swift`, `AppConfiguration.swift` and the icon with macOS
 
 ## Development Commands
 - Run app: `swift run`
@@ -41,6 +42,11 @@
 - Camera settings must remain compatible with sandbox mode.
 - Any future changes touching Zoom launch, restart, repair, camera permissions, or camera settings must preserve sandbox-mode behavior.
 
+### iOS
+
+- Zoom runs only as its web client inside the app's web view. Never open the Zoom app, and keep links to it blocked.
+- A failed wipe must never launch Zoom.
+
 ## Code Review Guidelines
 - Prefer small, focused changes over broad refactors.
 - Preserve existing behavior unless the task explicitly specifies which behavior to change and how.
@@ -54,7 +60,7 @@
  - After edits, run at least: `swift build`.
  - If UI or runtime behavior changed, also run: `swift run` and verify no immediate startup errors.
  - If `swift build` or `swift run` fails, analyze the error message, fix syntax or dependency issues, and retry the relevant command.
- - Cloud/Linux sessions: `swift build`, `swift test`, and `swift run` cannot pass there (SwiftUI/AppKit are Apple-only), so do not try to fix `no such module 'SwiftUI'`; instead run `find Sources Tests -name '*.swift' -print0 | xargs -0 swiftc -parse` (syntax only) and `shellcheck scripts/*.sh`, and rely on macOS CI for the real build and tests.
+ - Cloud/Linux sessions: `swift build`, `swift test`, and `swift run` cannot pass there (SwiftUI/AppKit are Apple-only), so do not try to fix `no such module 'SwiftUI'`; instead run `find Sources Tests ios -name '*.swift' -print0 | xargs -0 swiftc -parse` (syntax only) and `shellcheck scripts/*.sh`, and rely on macOS CI for the real build and tests.
 
 Escalation guidance:
 
