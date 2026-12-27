@@ -96,6 +96,8 @@ final class LiveZoomTests: XCTestCase {
 extension XCTestCase {
     @MainActor
     func turnOnDesktopLayout(in app: XCUIApplication) {
+        // iPads already ask for the desktop layout, so the app shows no switch there.
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
         // SwiftUI nests the control inside a wider element that also covers the label.
         let control = app.switches.switches.firstMatch
         XCTAssertTrue(control.waitForExistence(timeout: 10))
