@@ -31,11 +31,11 @@ struct ZoomLinkTests {
         #expect(ZoomLink.webClientURL(from: text) == nil)
     }
 
-    @Test func recognisesMeetingPages() throws {
-        #expect(ZoomLink.isMeetingPage(URL(string: "https://app.zoom.us/wc/99993986800/join?wpk=1")))
-        #expect(!ZoomLink.isMeetingPage(ZoomLink.home))
-        #expect(!ZoomLink.isMeetingPage(URL(string: "https://example.com/wc/99993986800/join")))
-        #expect(!ZoomLink.isMeetingPage(nil))
+    @Test func recognisesMeetingPages() {
+        #expect(ZoomLink.meetingID(onPage: URL(string: "https://app.zoom.us/wc/99993986800/join?wpk=1")) == "99993986800")
+        #expect(ZoomLink.meetingID(onPage: ZoomLink.home) == nil)
+        #expect(ZoomLink.meetingID(onPage: URL(string: "https://example.com/wc/99993986800/join")) == nil)
+        #expect(ZoomLink.meetingID(onPage: nil) == nil)
     }
 }
 
@@ -57,6 +57,10 @@ struct NavigationDecisionTests {
         ("https://zoom.us/ej/abc", "https://zoom.us/ej/abc"),
         ("https://zoom.us/router?a=1", "https://zoom.us/router?a=1"),
         ("https://zoom.us/ulclogout", "https://zoom.us/ulclogout"),
+        ("https://docs.zoom.us/doc/abc", "https://docs.zoom.us/doc/abc"),
+        ("https://zoom.us/spreadsheet/abc", "https://zoom.us/spreadsheet/abc"),
+        ("https://zoom.com/j/99993986800", "https://zoom.com/j/99993986800"),
+        ("https://www.zoomgov.com/j/1609999999?pwd=x", "https://www.zoomgov.com/j/1609999999?pwd=x"),
     ])
     func loadsFromCode(address: String, expected: String) throws {
         let url = try #require(URL(string: address))
@@ -66,7 +70,8 @@ struct NavigationDecisionTests {
 
     @Test("The web client, sign-in and embedded frames are allowed", arguments: [
         ("https://app.zoom.us/wc/99993986800/join?pwd=x", true), ("https://zoom.us/signin", true),
-        ("https://login.example.com/saml", true), ("about:blank", true), ("blob:https://app.zoom.us/1", false),
+        ("https://login.example.com/saml", true), ("https://example.com/doc/abc", true),
+        ("https://notzoom.com/j/99993986800", true), ("about:blank", true), ("blob:https://app.zoom.us/1", false),
         ("https://www.google.com/recaptcha/enterprise/anchor", false),
     ])
     func allows(address: String, isMainFrame: Bool) throws {

@@ -36,14 +36,29 @@ enum ZoomLink {
     }
 
     static func isZoomHost(_ host: String?) -> Bool {
-        guard let host = host?.lowercased() else { return false }
-        return host == "zoom.us" || host.hasSuffix(".zoom.us")
+        isHost(host, in: ["zoom.us"])
     }
 
-    /// True on a meeting's own page, where leaving the page also leaves the meeting.
-    static func isMeetingPage(_ url: URL?) -> Bool {
-        guard let url, isZoomHost(url.host) else { return false }
-        return url.pathComponents.contains("wc") && url.pathComponents.contains(where: isMeetingID)
+    /// The meeting a web client page belongs to, or `nil` when it is not a meeting's own page.
+    static func meetingID(onPage url: URL?) -> String? {
+        guard let url, isZoomHost(url.host), url.pathComponents.contains("wc") else { return nil }
+        return url.pathComponents.first(where: isMeetingID)
+    }
+
+    /// True for links iOS would hand to an installed Zoom app: the hosts that name it in
+    /// `/.well-known/apple-app-site-association`, and the first path component of each claim.
+    static func isClaimedByZoomApp(_ url: URL) -> Bool {
+        let claims: Set<String> = [
+            "j", "ej", "router", "ulclogout", "roomcontroller",
+            "d", "database", "doc", "folder", "p", "spreadsheet", "team-space",
+        ]
+        return isHost(url.host, in: ["zoom.us", "zoom.com", "zoomgov.com"])
+            && claims.contains(url.pathComponents.dropFirst().first ?? "")
+    }
+
+    private static func isHost(_ host: String?, in domains: [String]) -> Bool {
+        guard let host = host?.lowercased() else { return false }
+        return domains.contains { host == $0 || host.hasSuffix("." + $0) }
     }
 
     private static func isMeetingID(_ text: String) -> Bool {
@@ -78,12 +93,10 @@ enum NavigationDecision: Equatable {
         if ["apps.apple.com", "itunes.apple.com"].contains(url.host?.lowercased() ?? "") {
             return .block
         }
-        guard isMainFrame, ZoomLink.isZoomHost(url.host) else { return .allow }
+        guard isMainFrame else { return .allow }
         if let rewritten = ZoomLink.webClientURL(rewriting: url) {
             return .load(rewritten)
         }
-        // The other paths Zoom's app claims in zoom.us/.well-known/apple-app-site-association.
-        let first = url.pathComponents.dropFirst().first ?? ""
-        return ["j", "ej", "router", "ulclogout"].contains(first) ? .load(url) : .allow
+        return ZoomLink.isClaimedByZoomApp(url) ? .load(url) : .allow
     }
 }

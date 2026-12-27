@@ -30,13 +30,13 @@ struct ZoomPageView: View {
     }
 
     private var isShowingPopup: Binding<Bool> {
-        Binding(get: { session.popup != nil }, set: { if !$0 { session.popup = nil } })
+        Binding(get: { !session.popups.isEmpty }, set: { if !$0 { session.closeAllPopups() } })
     }
 
     private var bar: some View {
         HStack {
             Button {
-                if ZoomLink.isMeetingPage(session.page?.url) {
+                if ZoomLink.meetingID(onPage: session.page?.url) != nil {
                     isConfirmingClose = true
                 } else {
                     session.close()
@@ -86,13 +86,14 @@ struct ZoomPageView: View {
         VStack(spacing: 0) {
             HStack {
                 Spacer()
-                Button("Done") { session.popup = nil }
+                Button("Done") { session.closeNewestPopup() }
                     .buttonStyle(QuietLinkButtonStyle())
                     .frame(minHeight: Theme.Control.minHeight)
             }
             .padding(.horizontal, Theme.Spacing.s8)
             .background(Theme.Colors.surface)
-            if let popup = session.popup { WebView(webView: popup) }
+            // The identity makes SwiftUI swap the view when another window opens or closes.
+            if let popup = session.popups.last { WebView(webView: popup).id(ObjectIdentifier(popup)) }
         }
         .background(Theme.Colors.background)
     }

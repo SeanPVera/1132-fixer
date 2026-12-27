@@ -20,16 +20,16 @@ final class ZoomSession: NSObject, ObservableObject {
     @Published private(set) var status: Status = .idle
     /// The page on screen, or `nil` when Zoom is closed.
     @Published private(set) var page: WKWebView?
-    /// A window Zoom opened (single sign-on, a link from chat), shown over the page.
-    @Published var popup: WKWebView?
+    /// Windows Zoom opened (single sign-on, a link from chat), newest last, shown over the page.
+    @Published private(set) var popups: [WKWebView] = []
     /// Why the page stopped working, until it is reloaded.
     @Published private(set) var problem: String?
     /// Set when Zoom tried to open its own app.
     @Published var blockedAppLaunch = false
 
     private let wipe: DataWiper
-    /// What `reload` opens: the launch address, or the last meeting link followed since.
-    private var startURL = ZoomLink.home
+    /// What `reload` opens: the launch address, or the last meeting opened since.
+    private(set) var startURL = ZoomLink.home
     private var addressLoadedFromCode: URL?
 
     init(wipe: @escaping DataWiper = { try await ZoomSession.wipeWebsiteData(in: .default()) }) {
@@ -70,9 +70,25 @@ final class ZoomSession: NSObject, ObservableObject {
     }
 
     func close() {
-        popup = nil
+        popups = []
         page?.stopLoading()
         page = nil
+    }
+
+    func closeNewestPopup() {
+        _ = popups.popLast()
+    }
+
+    func closeAllPopups() {
+        popups = []
+    }
+
+    /// Keeps the first address of each meeting, because Zoom then swaps the invite's passcode
+    /// for a token that may not let you back in.
+    func rememberMeeting(at url: URL) {
+        guard let meeting = ZoomLink.meetingID(onPage: url),
+              meeting != ZoomLink.meetingID(onPage: startURL) else { return }
+        startURL = url
     }
 
     /// Removes every cookie, cache and database Zoom's pages stored, and checks that nothing is left.
@@ -150,6 +166,7 @@ extension ZoomSession: WKNavigationDelegate {
         let opensWindow = action.targetFrame == nil
         switch NavigationDecision.decide(url, isMainFrame: action.targetFrame?.isMainFrame ?? true) {
         case .allow:
+            if webView === page, action.targetFrame?.isMainFrame == true { rememberMeeting(at: url) }
             return .allow
         case .block:
             blockedAppLaunch = true
@@ -161,10 +178,10 @@ extension ZoomSession: WKNavigationDelegate {
             }
             addressLoadedFromCode = target
             if opensWindow {
-                popup = makeWebView(webView.configuration)
-                popup?.load(URLRequest(url: target))
+                let window = makeWebView(webView.configuration)
+                popups.append(window)
+                window.load(URLRequest(url: target))
             } else {
-                if webView === page { startURL = target }
                 webView.load(URLRequest(url: target))
             }
             return .cancel
@@ -195,12 +212,12 @@ extension ZoomSession: WKUIDelegate {
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
         let window = makeWebView(configuration)
-        popup = window
+        popups.append(window)
         return window
     }
 
     func webViewDidClose(_ webView: WKWebView) {
-        if webView === popup { popup = nil }
+        popups.removeAll { $0 === webView }
     }
 
     /// iOS still asks once for this app; this skips WebKit's second, per-site question for Zoom only.

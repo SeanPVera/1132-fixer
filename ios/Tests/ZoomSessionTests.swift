@@ -45,6 +45,22 @@ struct ZoomSessionTests {
         #expect(session.status == .failed("Wiping Zoom's data failed, so Zoom was not launched. Storage is busy."))
     }
 
+    @Test func reloadReturnsToTheLastMeetingWithItsPasscode() async throws {
+        let session = ZoomSession(wipe: {})
+        await session.launch(Self.blank, name: "", desktopLayout: false, reset: false)
+        session.rememberMeeting(at: try #require(URL(string: "https://zoom.us/signin")))
+        #expect(session.startURL == Self.blank)
+
+        let invite = try #require(URL(string: "https://app.zoom.us/wc/99993986800/join?pwd=x"))
+        session.rememberMeeting(at: invite)
+        session.rememberMeeting(at: try #require(URL(string: "https://app.zoom.us/wc/99993986800/join?wpk=token")))
+        #expect(session.startURL == invite)
+
+        let another = try #require(URL(string: "https://app.zoom.us/wc/88883986800/join?pwd=y"))
+        session.rememberMeeting(at: another)
+        #expect(session.startURL == another)
+    }
+
     @Test func desktopLayoutIsRequestedOnlyWhenAsked() async throws {
         for desktop in [true, false] {
             let session = ZoomSession(wipe: {})
