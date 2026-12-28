@@ -3,8 +3,9 @@ import Testing
 import WebKit
 @testable import Fixer1132
 
+/// Serialized because some tests use the app's one website data store.
 @MainActor
-@Suite("Zoom session")
+@Suite("Zoom session", .serialized)
 struct ZoomSessionTests {
     private struct Refused: LocalizedError {
         var errorDescription: String? { "Storage is busy." }
@@ -70,6 +71,30 @@ struct ZoomSessionTests {
         }
     }
 
+    /// Zoom serves an old web client to browsers it does not recognise.
+    @Test func zoomSeesSafari() async throws {
+        for desktop in [true, false] {
+            let session = ZoomSession(wipe: {})
+            await session.launch(Self.blank, name: "", desktopLayout: desktop, reset: false)
+            let page = try #require(session.page)
+            try await showEmptyZoomPage(in: page)
+            let agent = try #require(try await page.evaluateJavaScript("navigator.userAgent") as? String)
+            #expect(agent.contains("AppleWebKit/"))
+            #expect(agent.contains(" Version/"))
+            #expect(agent.contains(" Safari/"))
+            #expect(agent.contains("Macintosh") == desktop, "\(agent)")
+            #expect(agent.contains("Mobile/") != desktop, "\(agent)")
+        }
+    }
+
+    private func showEmptyZoomPage(in page: WKWebView) async throws {
+        page.loadHTMLString("<body></body>", baseURL: URL(string: "https://zoom.us/"))
+        for _ in 0..<150 where page.isLoading || page.url?.host != "zoom.us" {
+            try await Task.sleep(nanoseconds: 200_000_000)
+        }
+        #expect(page.url?.host == "zoom.us")
+    }
+
     @Test func wipeRemovesStoredWebsiteData() async throws {
         let store = WKWebsiteDataStore.default()
         let cookie = try #require(HTTPCookie(properties: [
@@ -79,6 +104,33 @@ struct ZoomSessionTests {
         #expect(await store.httpCookieStore.allCookies().contains { $0.name == "device" })
         try await ZoomSession.wipeWebsiteData(in: store)
         #expect(await store.httpCookieStore.allCookies().isEmpty)
+    }
+
+    @Test func resetRightAfterClosingWipesWhatThePageStored() async throws {
+        let session = ZoomSession()
+        await session.launch(Self.blank, name: "", desktopLayout: false, reset: false)
+        let page = try #require(session.page)
+        try await showEmptyZoomPage(in: page)
+        // Not callAsyncJavaScript: it needs libswiftWebKit, which the iOS 18.5 simulator lacks.
+        _ = try await page.evaluateJavaScript("""
+        localStorage.setItem("device", "1");
+        document.cookie = "device=1; max-age=3600";
+        var request = indexedDB.open("device");
+        request.onupgradeneeded = function () { request.result.createObjectStore("store"); };
+        request.onsuccess = function () { document.title = "stored"; };
+        true;
+        """)
+        for _ in 0..<50 where page.title != "stored" {
+            try await Task.sleep(nanoseconds: 200_000_000)
+        }
+        #expect(page.title == "stored")
+
+        session.close()
+        await session.launch(Self.blank, name: "", desktopLayout: false, reset: true)
+        #expect(session.status == .idle)
+        #expect(session.page != nil)
+        let types = WKWebsiteDataStore.allWebsiteDataTypes()
+        #expect(await WKWebsiteDataStore.default().dataRecords(ofTypes: types).isEmpty)
     }
 
     /// WebKit's delegate methods are optional, so one with a wrong signature is silently never

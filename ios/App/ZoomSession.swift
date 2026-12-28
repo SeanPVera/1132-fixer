@@ -1,4 +1,4 @@
-import Foundation
+import UIKit
 import WebKit
 
 /// Runs the app's two actions on iOS, where one app cannot sandbox, close or wipe another:
@@ -26,6 +26,8 @@ final class ZoomSession: NSObject, ObservableObject {
     @Published private(set) var problem: String?
     /// Set when Zoom tried to open its own app.
     @Published var blockedAppLaunch = false
+
+    private static let blankPage = URL(string: "about:blank")!
 
     private let wipe: DataWiper
     /// What `reload` opens: the launch address, or the last meeting opened since.
@@ -70,8 +72,12 @@ final class ZoomSession: NSObject, ObservableObject {
     }
 
     func close() {
+        // SwiftUI keeps the views until its animation ends. Leaving Zoom's pages now ends the
+        // meeting at once and stops them storing data that a reset is about to wipe.
+        for view in popups + [page].compactMap({ $0 }) {
+            view.load(URLRequest(url: Self.blankPage))
+        }
         popups = []
-        page?.stopLoading()
         page = nil
     }
 
@@ -92,18 +98,25 @@ final class ZoomSession: NSObject, ObservableObject {
     }
 
     /// Removes every cookie, cache and database Zoom's pages stored, and checks that nothing is left.
-    static func wipeWebsiteData(in store: WKWebsiteDataStore) async throws {
+    /// WebKit can still be saving a page's data just after it closes, so this tries for a few seconds.
+    static func wipeWebsiteData(in store: WKWebsiteDataStore, attempts: Int = 10) async throws {
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
-        await store.removeData(ofTypes: types, modifiedSince: .distantPast)
-        let remaining = await store.dataRecords(ofTypes: types).map(\.displayName)
-        guard remaining.isEmpty else {
-            throw WipeError(remaining: remaining)
+        var remaining: [WKWebsiteDataRecord] = []
+        for attempt in 1...attempts {
+            if attempt > 1 { try await Task.sleep(nanoseconds: 1_000_000_000) }
+            await store.removeData(ofTypes: types, modifiedSince: .distantPast)
+            remaining = await store.dataRecords(ofTypes: types)
+            if remaining.isEmpty { return }
         }
+        throw WipeError(remaining: remaining.map { record in
+            let kinds = record.dataTypes.map { $0.replacingOccurrences(of: "WKWebsiteDataType", with: "") }
+            return "\(record.displayName) (\(kinds.sorted().joined(separator: ", ")))"
+        })
     }
 
     struct WipeError: LocalizedError {
         let remaining: [String]
-        var errorDescription: String? { "Data is still stored for \(remaining.sorted().joined(separator: ", "))." }
+        var errorDescription: String? { "Data is still stored for \(remaining.sorted().joined(separator: "; "))." }
     }
 
     // MARK: - Web view
@@ -114,12 +127,21 @@ final class ZoomSession: NSObject, ObservableObject {
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.defaultWebpagePreferences.preferredContentMode = desktopLayout ? .desktop : .recommended
+        configuration.applicationNameForUserAgent = safariName(desktopLayout: desktopLayout)
         if let script = fillNameScript(name) {
             configuration.userContentController.addUserScript(
                 WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
             )
         }
         return configuration
+    }
+
+    /// The browser name Safari sends. WebKit leaves it out inside apps, and Zoom then serves an old
+    /// web client with a cropped layout. iPads use the desktop name, as Safari does there.
+    private static func safariName(desktopLayout: Bool) -> String {
+        let version = "Version/\(UIDevice.current.systemVersion)"
+        let isDesktop = desktopLayout || UIDevice.current.userInterfaceIdiom == .pad
+        return isDesktop ? "\(version) Safari/605.1.15" : "\(version) Mobile/15E148 Safari/604.1"
     }
 
     /// Types the saved name into the web client's join form once. An already filled field is left alone.
@@ -135,7 +157,8 @@ final class ZoomSession: NSObject, ObservableObject {
           if (!/(^|\\.)zoom\\.us$/.test(location.hostname)) { return; }
           var deadline = Date.now() + 60000;
           var timer = setInterval(function () {
-            var input = document.getElementById("input-for-name");
+            // The current web client's field, or the old one's.
+            var input = document.getElementById("input-for-name") || document.getElementById("inputname");
             if (!input && Date.now() < deadline) { return; }
             clearInterval(timer);
             if (!input || input.value) { return; }

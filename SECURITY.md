@@ -57,8 +57,10 @@ checks that an installed app can use. Links that would open the Zoom app or the 
 Store are refused, and camera and microphone access is granted to `zoom.us` pages only.
 
 Zoom still sees the internet address, what a browser normally reveals, and any
-account you sign in to. Sign-in pages from other companies can open in the same
-container. The reset removes all website data and refuses to launch if any remains.
+account you sign in to. The web view sends Safari's browser name, because Zoom
+serves an old web client to browsers it does not recognise. Sign-in pages from
+other companies can open in the same container, and they see Safari too. The reset
+removes all website data and refuses to launch if any remains.
 
 ### No elevated privileges
 
